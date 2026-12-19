@@ -33,9 +33,12 @@ def add_course(name: str , total: int , held: int , attended: int , required_per
     """
 
     try:
+        if not name.strip():
+            raise ValueError("Course name cannot be empty")
 
         check_inputs(held , attended , total , required_percent)
         db.add_course(name , total , held , attended , required_percent)
+        # **get_verdict is used to unpack dictionary
         return {"course": name , **get_verdict(held , attended , total , required_percent)}
     
     except ValueError as e:
@@ -126,6 +129,56 @@ def can_skip_or_not(course: str , n: int) -> dict:
 
 
 
+@mcp.tool
+def update_course(course: str, total: int | None = None, required_percent: int | None = None) -> dict:
+    """Change the total number of classes in the semester, or the required
+    attendance percentage, for a course that already exists.
+
+    Use this when the user says the course has more or fewer classes than
+    they first said, or that the required percentage is different.
+    - course: course name
+    - total: new number of classes in the WHOLE semester (omit to keep the current value)
+    - required_percent: new minimum attendance percentage (omit to keep the current value)
+    Does not change classes held or attended; use set_attendance for that.
+    """
+    try:
+        if total is None and required_percent is None:
+            raise ValueError("Provide total, required_percent, or both")
+        row = load_course(course)
+        # Keep the stored value for anything the user did not give
+        new_total = row["total"] if total is None else total
+        new_percent = row["required_percent"] if required_percent is None else required_percent
+        # Validate against the unchanged held/attended (e.g. total can't drop below held)
+        check_inputs(row["held"], row["attended"], new_total, new_percent)
+        db.update_limits(course, new_total, new_percent)
+        return {"course": course, **get_verdict(row["held"], row["attended"], new_total, new_percent)}
+    except ValueError as e:
+        return {"error": str(e)}
+    
+
+
+@mcp.tool
+def set_attendance(course: str, held: int, attended: int) -> dict:
+    """Overwrite the classes held and classes attended for an existing course.
+
+    Use this when the user wants to correct their numbers, e.g. "I made a
+    mistake, it's actually 22 held and 18 attended". The values are the NEW
+    TOTALS, not increments.
+    - course: course name
+    - held: total classes conducted so far
+    - attended: how many of those the user was present for
+    For a single class that just happened, use mark_class instead.
+    """
+    try:
+        row = load_course(course)
+        # Validate against the stored total and percentage before saving
+        check_inputs(held, attended, row["total"], row["required_percent"])
+        db.update_counts(course, held, attended)
+        return {"course": course, **get_verdict(held, attended, row["total"], row["required_percent"])}
+    except ValueError as e:
+        return {"error": str(e)}
+
+    
 
 if __name__ == "__main__":
     mcp.run()
