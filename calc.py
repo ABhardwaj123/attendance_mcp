@@ -35,8 +35,11 @@ def needed_total(total , required_percent):
 def get_verdict(held , attended , total , required_percent):
     check_inputs(held , attended , total , required_percent)
 
+    #classes to attend
     needed = needed_total(total , required_percent)
+    #classes left 
     remaining = total - held
+    #classes to attend to complete required percentage
     must_attend_more = max(0 , needed - attended)
 
     raw_can_skip = remaining - must_attend_more
